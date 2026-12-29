@@ -27,7 +27,8 @@ jobs:
     env:
       AZURE_CREDENTIALS: ${{ secrets.AZURE_CREDENTIALS }}
       AZURE_RESOURCE_GROUP: rg-agriwatch-prod
-      AZURE_LOCATION: southeastasia
+      AZURE_LOCATION: eastasia
+      HEALTH_CHECK_URL: https://www.agriwatch.site
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -48,6 +49,7 @@ jobs:
           creds: ${{ env.AZURE_CREDENTIALS }}
 
       - name: Ensure Resource Group and Deploy Bicep
+        id: deploy
         if: ${{ env.AZURE_CREDENTIALS != '' && github.event_name != 'pull_request' }}
         run: |
           az group create \
@@ -55,8 +57,30 @@ jobs:
             --location "$AZURE_LOCATION" \
             --tags project=cavite-agri-watch environment=prod
 
-          az deployment group create \
+          HOSTNAME=$(az deployment group create \
             --name "agriwatch-infra-${{ github.run_number }}" \
             --resource-group "$AZURE_RESOURCE_GROUP" \
             --template-file infra/main.bicep \
-            --parameters infra/main.bicepparam
+            --parameters infra/main.bicepparam \
+            --query "properties.outputs.webAppDefaultHostname.value" \
+            -o tsv)
+
+          echo "webapp_hostname=${HOSTNAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Post-deployment health check (HTTP 200)
+        if: ${{ env.AZURE_CREDENTIALS != '' && github.event_name != 'pull_request' }}
+        run: |
+          TARGET_URL="${HEALTH_CHECK_URL}"
+          if [ -z "$TARGET_URL" ] && [ -n "${{ steps.deploy.outputs.webapp_hostname }}" ]; then
+            TARGET_URL="https://${{ steps.deploy.outputs.webapp_hostname }}"
+          fi
+
+          echo "Verifying HTTP 200 health check on ${TARGET_URL}..."
+          STATUS=$(curl -sSL --retry 3 --retry-delay 5 --max-time 20 -o /dev/null -w "%{http_code}" "$TARGET_URL")
+          echo "Received HTTP status: ${STATUS}"
+
+          if [ "$STATUS" -ne 200 ]; then
+            echo "Health check failed: expected HTTP 200 from ${TARGET_URL}, got ${STATUS}"
+            exit 1
+          fi
+          echo "Health check passed (HTTP 200)."
