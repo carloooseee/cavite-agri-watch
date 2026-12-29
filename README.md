@@ -1,5 +1,7 @@
 # Cavite Agri-Watch — 30-Day Early Warning Dashboard
 
+[![CI Pipeline](https://github.com/carloooseee/cavite-agri-watch/actions/workflows/ci.yml/badge.svg)](https://github.com/carloooseee/cavite-agri-watch/actions/workflows/ci.yml)
+
 Cavite Agri-Watch is a localized, real-time platform designed to monitor crop stress across Cavite, Philippines. It utilizes Google Earth Engine (GEE) satellite imagery (Sentinel-2) and Machine Learning (Random Forest) to provide a 30-day early warning of agricultural stress.
 
 ## 🚀 Easy Setup (Windows)
